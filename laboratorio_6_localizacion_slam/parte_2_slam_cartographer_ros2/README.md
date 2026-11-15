@@ -33,9 +33,17 @@ Todos los scripts y configuraciones de esta fase se encuentran dentro de las car
 
 ## 🎥 Evidencias en Video
 
-* 🎬 **Parte 5.1 (Ejecución del Controlador Reactivo en Gazebo):** [Ver en YouTube (Pendiente)]()
-* 🎬 **Parte 5.2 (Prueba de Evasión Autónoma de Obstáculos):** [Ver en YouTube (Pendiente)]()
-* 🎬 **Parte 5.3 (Mapeo SLAM en Tiempo Real con RViz2):** [Ver en YouTube (Pendiente)]()
+* 🎬 **Parte 5.1 (Ejecución del Controlador Reactivo en Gazebo):** [Ver demostración en YouTube](https://youtu.be/yhMjHyq7fhY)
+* 🎬 **Parte 5.2 (Prueba de Evasión Autónoma de Obstáculos):** [Ver demostración en YouTube](https://youtu.be/GVIhL2HYBII)
+* 🎬 **Parte 5.3 (Mapeo SLAM en Tiempo Real con RViz2):** [Ver demostración en YouTube](https://youtu.be/my9Zkc5rVgk)
+
+---
+
+## 📑 Documentación Técnica
+
+El informe académico formal con el desarrollo paso a paso, configuración de nodos, análisis de resultados y capturas de ejecución se encuentra disponible aquí:
+
+* 📄 **Reporte Técnico (Parte 2 - SLAM Cartographer):** [👉 Ver Documento PDF](./documentacion/Lab6_ROBOTICA.pdf)
 
 ---
 

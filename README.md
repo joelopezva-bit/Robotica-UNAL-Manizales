@@ -65,4 +65,4 @@ A continuación se presentan los diferentes módulos prácticos desarrollados a 
 Los reportes académicos formales con el marco matemático, gráficas y análisis detallados se encuentran catalogados en sus respectivas carpetas:
 
 * 📄 **Laboratorio 5 (Navegación):** [👉 Ver Documentación y Reporte PDF](./laboratorio_5_navegacion/documentacion/)
-* 📄 **Laboratorio 6 (Localización y SLAM):** *(Reporte técnico en consolidación)*
+* 📄 **Laboratorio 6 - Parte 2 (SLAM Cartographer):** [👉 Ver Documentación y Reporte PDF](./laboratorio_6_localizacion_slam/parte_2_slam_cartographer_ros2/documentacion/Lab6_ROBOTICA.pdf)
