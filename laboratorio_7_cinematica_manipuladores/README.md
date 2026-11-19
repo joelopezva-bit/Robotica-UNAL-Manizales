@@ -15,7 +15,7 @@
 
 | Parte | Simulación Animada | Script Asociado | Enlace de Video |
 | :---: | :--- | :--- | :---: |
-| **Parte 3** | Evolución del determinante $\det(J)$ y alineación de vectores columna en configuraciones singulares | `parte_3_jacobiano_singularidades/scripts/actividad_3_2_jacobiano_animado.py` | [▶️ Ver Video Parte 3](https://youtu.be/HEaWvozXrpM) |
+| **Parte 3** | Evolución del determinante $\det(J)$ y alineación de vectores columna en configuraciones singulares | `parte_3_jacobiano_singularidades/scripts/actividad_3_2_jacobiano_animado.py` | [▶️ Ver Video Parte 3](https://www.youtube.com/watch?v=CygpbbmVtco) |
 | **Parte 4** | Generación de trayectoria articular de 5to orden (`jtraj`) y recorrido cartesiano del efector final | `parte_4_generacion_trayectorias/scripts/actividad_4_3_trayectoria_animada.py` | [▶️ Ver Video Parte 4](https://youtu.be/HEaWvozXrpM) |
 
 ---
