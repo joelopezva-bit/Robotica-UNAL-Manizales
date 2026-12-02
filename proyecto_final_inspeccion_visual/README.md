@@ -32,7 +32,7 @@
 
 ---
 
-## 📌 1. Descripción General y Arquitectura del Sistema
+## 📌 1. Descripción General y Máquina de Estados (`FSM`)
 
 Este proyecto implementa una arquitectura robótica autónoma orientada a la **inspección industrial preventiva** sin intervención humana. A diferencia de los esquemas tradicionales de patrullaje continuo (*patrullaje ciego*), el sistema desarrollado sobre el robot **TurtleBot3 Waffle** coordina navegación autónoma y percepción artificial mediante una **máquina de estados finitos (`FSM`)**:
 
@@ -47,11 +47,73 @@ Este proyecto implementa una arquitectura robótica autónoma orientada a la **i
 
 ---
 
-## 📂 2. Estructura Jerárquica del Proyecto
+## 🔗 2. Arquitectura de Comunicaciones ROS 2 (Publicadores, Suscriptores y Tópicos)
+
+### Diagrama de Flujo de Datos del Sistema
+
+```text
+┌──────────────────────────────────────────────────────────────────────────────────────────┐
+│                                SIMULADOR GAZEBO HARMONIC                                 │
+│  [Sensor Cámara RGB]         [Sensor LiDAR 360°]         [Odometría & Reloj Simulado]    │
+└──────────┬────────────────────────────┬────────────────────────────────┬─────────────────┘
+           │ (gz.msgs.Image)            │ (gz.msgs.LaserScan)            │ (gz.msgs.Clock/Odom)
+           ▼                            ▼                                ▼
+┌──────────────────────────────────────────────────────────────────────────────────────────┐
+│                       PUENTE MIDDLEWARE (ros_gz_bridge / ros_gz_image)                   │
+└──────────┬────────────────────────────┬────────────────────────────────┬─────────────────┘
+           │                            │                                │
+           ▼                            ▼                                ▼
+   /camera/image_raw                  /scan                       /odom, /tf, /clock
+  (sensor_msgs/Image)        (sensor_msgs/LaserScan)           (nav_msgs/Odometry, TF2)
+           │                            │                                │
+           │                            └──────────────┬─────────────────┘
+           │                                           ▼
+           │                          ┌──────────────────────────────────┐
+           │                          │       STACK NAV2 + AMCL          │
+           │                          │  • /initialpose (Pose inicial)   │
+           │                          │  • /amcl_pose (Localización)     │
+           │                          │  • /navigate_to_pose (Acción)    │
+           │                          └────────────────┬─────────────────┘
+           │                                           │
+           ▼                                           ▼
+┌────────────────────────────────────┐    ┌────────────────────────────────────────────────┐
+│   NODO DE VISIÓN (vision_node)     │    │  NODO MAESTRO (mision_integrada / demo_en_vivo)│
+│  • Suscriptor: /camera/image_raw   │    │  • Suscriptor: /camera/image_raw               │
+│  • Salida: Ventanas OpenCV + Logs  │    │  • Cliente Acción: /navigate_to_pose           │
+│    (ALERTA Roja / NORMAL Azul)     │    │  • Salida: OpenCV + Evidencias PNG + CSV       │
+└────────────────────────────────────┘    └────────────────────────┬───────────────────────┘
+                                                                   │ /cmd_vel (Twist)
+                                                                   ▼
+                                                      [Motores Diferenciales Waffle]
+```
+
+### Tabla Detallada de Publicadores, Suscriptores, Tópicos y Datos Transmitidos
+
+| Tópico / Acción ROS 2 | Tipo de Mensaje | Nodo Publicador / Servidor | Nodo Suscriptor / Cliente | Información Transmitida y Qué Muestra |
+| :--- | :--- | :--- | :--- | :--- |
+| **`/camera/image_raw`** | `sensor_msgs/msg/Image` | `ros_gz_bridge` / `ros_gz_image` (desde Gazebo) | `vision_inspector`, `mision_integrada`, `demo_en_vivo`, `rqt_image_view` | Flujo de video RGB crudo ($640\times480$ / $1920\times1080$, codificación `rgb8`/`bgr8`). Muestra la vista frontal del robot en tiempo real para segmentar placas rojas y azules. |
+| **`/scan`** | `sensor_msgs/msg/LaserScan` | `ros_gz_bridge` (LiDAR LDS-02 simulado) | `amcl`, `local_costmap`, `global_costmap`, `rviz2` | Nube de distancias láser en $360^\circ$ (`ranges[]`, ángulos min/max). Muestra el contorno de paredes y obstáculos en RViz2 para localización y evasión. |
+| **`/odom`** | `nav_msgs/msg/Odometry` | `ros_gz_bridge` (controlador diferencial) | `amcl`, `controller_server`, `bt_navigator` | Estimación cinemática de posición $(x, y)$, orientación cuaternión $(z, w)$ y velocidades lineal/angular $(v_x, \omega_z)$ del chasis. |
+| **`/tf` y `/tf_static`** | `tf2_msgs/msg/TFMessage` | `robot_state_publisher`, `amcl`, `ros_gz_bridge` | `nav2`, `rviz2`, `BasicNavigator` | Árbol dinámico de transformaciones espaciales (`map` $\rightarrow$ `odom` $\rightarrow$ `base_footprint` $\rightarrow$ `base_scan` / `camera_link`). |
+| **`/initialpose`** | `geometry_msgs/msg/PoseWithCovarianceStamped` | `mision_integrada`, `demo_en_vivo`, `patrulla_nav2` (o RViz2) | `amcl` | Publica la pose inicial exacta del robot $(-2.0, -0.5, 0^\circ)$ con matriz de covarianza para inicializar el filtro de partículas AMCL sin intervención manual. |
+| **`/amcl_pose`** | `geometry_msgs/msg/PoseWithCovarianceStamped` | `amcl` | `rviz2`, `bt_navigator` | Pose estimada corregida en el mapa global junto con la elipse de incertidumbre; se visualiza en RViz2 como la flecha de localización sobre el mapa. |
+| **`/navigate_to_pose`** *(Acción)* | `nav2_msgs/action/NavigateToPose` | **Servidor:** `bt_navigator` (Nav2) | **Cliente:** `BasicNavigator` (`mision_integrada`, `demo_en_vivo`, `patrulla_nav2`) | **Goal:** envía coordenada destino $(x, y, \text{yaw})$.<br>**Feedback:** publica continuamente `distance_remaining` (metros restantes) mostrado en consola.<br>**Result:** devuelve `SUCCEEDED` o `FAILED`. |
+| **`/cmd_vel`** | `geometry_msgs/msg/Twist` | `controller_server` (DWB Local Planner) | `ros_gz_bridge` (actuadores de ruedas en Gazebo) | Comandos de velocidad lineal `linear.x` (hasta $0.65\text{ m/s}$) y velocidad angular `angular.z` ($1.90\text{ rad/s}$) que mueven al TurtleBot3 Waffle. |
+| **`/clock`** | `rosgraph_msgs/msg/Clock` | `ros_gz_bridge` (Gazebo Harmonic) | Todos los nodos (`use_sim_time:=True`) | Tiempo de simulación sincronizado en segundos y nanosegundos para mantener coherencia temporal entre el LiDAR, AMCL y Nav2. |
+
+### Telemetría Mostrada por Consola y Salidas Gráficas en Ejecución
+
+* **En Terminal 3 (`mision_integrada` / `demo_en_vivo`):** Imprime en tiempo real el ciclo de estados (`[INIT]`, `[NAVIGATING] Distancia restante`, `[STABILIZING]`, `[CAPTURING]`, votación `Frame 1/5` a `5/5`, `[DIAGNÓSTICO] ESTADO: NORMAL / ALERTA` y ruta del archivo CSV exportado).
+* **En Ventanas OpenCV (`Vista Original` y `Mascara HSV`):** Muestra la imagen capturada con el recuadro amarillo de la Región de Interés (`ROI`), el contorno delimitador del marcador detectado, el banner superior con el diagnóstico y la máscara binaria filtrada en blanco y negro.
+* **En RViz2:** Muestra el mapa estático `.yaml`, los mapas de costos local y global (*costmaps*), la trayectoria global verde planificada por Nav2 y los rayos rojos del LiDAR.
+
+---
+
+## 📂 3. Estructura Jerárquica del Proyecto
 
 ```text
 proyecto_final_inspeccion_visual/
-├── README.md                                          # Documentación principal, librerías y comandos de ejecución
+├── README.md                                          # Documentación principal, arquitectura ROS 2 y comandos
 ├── paquetes_ros2/                                     # Paquetes ROS 2 listos para copiar en src/ y compilar
 │   ├── worlds/
 │   │   └── inspection_world.sdf                       # Escenario Gazebo Harmonic con cámara monocular (Fase 1)
@@ -62,7 +124,7 @@ proyecto_final_inspeccion_visual/
 │   │   ├── resource/inspection_vision
 │   │   └── inspection_vision/
 │   │       ├── __init__.py
-│   │       └── vision_inspector.py
+│   │       └── vision_inspector.py                    # Detector HSV dual: Rojo (ALERTA) y Azul (NORMAL)
 │   └── inspection_mission/                        # Paquete ROS 2 de navegación Nav2 e inspección integrada (Fases 3 y 4)
 │       ├── package.xml
 │       ├── setup.py
@@ -84,7 +146,7 @@ proyecto_final_inspeccion_visual/
 │   ├── documentacion/
 │   │   └── Informe_Fase_2.pdf                         # Memoria técnica Fase 2
 │   └── codigo/
-│       └── vision_inspector.py                        # Nodo ROS 2 suscriptor y detector HSV
+│       └── vision_inspector.py                        # Nodo ROS 2 suscriptor y detector HSV (Rojo + Azul)
 ├── fase_3_navegacion_autonoma_nav2/
 │   ├── documentacion/
 │   │   └── Informe_Fase_3.pdf                         # Memoria técnica Fase 3
@@ -106,19 +168,19 @@ proyecto_final_inspeccion_visual/
 
 ---
 
-## 📑 3. Documentación Técnica, Código y Videos por Fase
+## 📑 4. Documentación Técnica, Código y Videos por Fase
 
 | Fase / Etapa | Alcance Técnico | Informe Técnico (PDF) | Archivos / Código Fuente | Demostración Audiovisual |
 | :--- | :--- | :---: | :---: | :---: |
 | **Fase 1: Entorno y Simulación** | Construcción de escenario en Gazebo Harmonic (`gz-sim8`), sensor de cámara $640\times480$ y puente `ros_gz_image`. | [📄 Ver Informe Fase 1](fase_1_entorno_simulacion/documentacion/Informe_Fase_1.pdf) | [`inspection_world.sdf`](fase_1_entorno_simulacion/archivos/inspection_world.sdf) | 🎬 *Enlace YouTube Fase 1 (Pendiente)* |
-| **Fase 2: Visión Artificial OpenCV** | Conversión `cv_bridge` a BGR8, segmentación cromática en espacio HSV y detección de estados de alerta. | [📄 Ver Informe Fase 2](fase_2_vision_artificial_opencv/documentacion/Informe_Fase_2.pdf) | [`vision_inspector.py`](fase_2_vision_artificial_opencv/codigo/vision_inspector.py) | 🎬 *Enlace YouTube Fase 2 (Pendiente)* |
+| **Fase 2: Visión Artificial OpenCV** | Conversión `cv_bridge` a BGR8, segmentación cromática dual en espacio HSV para detección de **Rojo (`ALERTA`)** y **Azul (`NORMAL`)**. | [📄 Ver Informe Fase 2](fase_2_vision_artificial_opencv/documentacion/Informe_Fase_2.pdf) | [`vision_inspector.py`](fase_2_vision_artificial_opencv/codigo/vision_inspector.py) | 🎬 *Enlace YouTube Fase 2 (Pendiente)* |
 | **Fase 3: Navegación Autónoma Nav2** | Localización probabilística AMCL, ajuste de *costmaps* y patrullaje multi-waypoint con `BasicNavigator`. | [📄 Ver Informe Fase 3](fase_3_navegacion_autonoma_nav2/documentacion/Informe_Fase_3.pdf) | [`patrulla_nav2.py`](fase_3_navegacion_autonoma_nav2/codigo/patrulla_nav2.py)<br>[`waffle_rapido.yaml`](fase_3_navegacion_autonoma_nav2/codigo/waffle_rapido.yaml) | 🎬 *Enlace YouTube Fase 3 (Pendiente)* |
 | **Fase 4: Integración y Validación** | Máquina de estados completa (`P1` Azul $\rightarrow$ `NORMAL`, `P2` Rojo $\rightarrow$ `ALERTA`), votación 5 frames, CSV y prueba de escalabilidad. | [📄 Ver Informe Fase 4](fase_4_integracion_validacion/documentacion/Informe_Fase_4.pdf) | [`mision_integrada.py`](fase_4_integracion_validacion/codigo/mision_integrada.py)<br>[`demo_en_vivo.py`](fase_4_integracion_validacion/codigo/demo_en_vivo.py) | 🎬 *Enlace YouTube Misión Completa (Pendiente)* |
 | **Sustentación Final** | Presentación ejecutiva y demostración en vivo frente al docente. | [📊 Diapositivas PDF](sustentacion_final/) | [📁 Evidencias CSV/PNG](fase_4_integracion_validacion/evidencias/) | 🎬 *Enlace YouTube Demo en Vivo (Pendiente)* |
 
 ---
 
-## 🛠️ 4. Requisitos del Sistema e Instalación de Librerías
+## 🛠️ 5. Requisitos del Sistema e Instalación de Librerías
 
 ### Entorno de Ejecución
 * **Sistema Anfitrión:** Windows 11 (64 bits) | Intel Core i5-11400H | 16 GB RAM | NVIDIA RTX Serie 30
@@ -160,7 +222,7 @@ python3 -c "import cv2, numpy; print('OpenCV:', cv2.__version__, '| NumPy:', num
 
 ---
 
-## ⚙️ 5. Instalación y Compilación del Workspace ROS 2
+## ⚙️ 6. Instalación y Compilación del Workspace ROS 2
 
 Para desplegar los paquetes desde cero en una máquina limpia:
 
@@ -170,7 +232,7 @@ mkdir -p ~/robot_inspeccion_ws/src
 
 # 2. Clonar este repositorio y copiar los paquetes fuente a src/
 cd ~
-git clone https://github.com/joelopezva-bit/Robotica-UNAL-Manizales.git
+git clone [https://github.com/joelopezva-bit/Robotica-UNAL-Manizales.git](https://github.com/joelopezva-bit/Robotica-UNAL-Manizales.git)
 cp -r ~/Robotica-UNAL-Manizales/proyecto_final_inspeccion_visual/paquetes_ros2/* ~/robot_inspeccion_ws/src/
 
 # 3. Compilar ambos paquetes con colcon
@@ -192,7 +254,7 @@ Los ejecutables disponibles deben ser:
 
 ---
 
-## 🚀 6. Guía de Ejecución por Terminales
+## 🚀 7. Guía de Ejecución por Terminales
 
 ### ⚡ A. Demostración en Vivo (Sustentación Acotada — Estación P1 en ~3 min)
 
@@ -280,7 +342,7 @@ ros2 run rqt_image_view rqt_image_view
 
 ---
 
-### 🧩 D. Ejecución Modular — Fase 2 (Nodo de Visión Artificial OpenCV)
+### 🧩 D. Ejecución Modular — Fase 2 (Nodo de Visión Artificial OpenCV: Rojo y Azul)
 
 * **Terminal 1 (Mundo Gazebo):**
 ```bash
@@ -294,7 +356,7 @@ source /opt/ros/jazzy/setup.bash
 ros2 run ros_gz_image image_bridge /camera/image_raw
 ```
 
-* **Terminal 3 (Nodo detector HSV):**
+* **Terminal 3 (Nodo detector HSV Rojo/Azul):**
 ```bash
 source /opt/ros/jazzy/setup.bash
 source ~/robot_inspeccion_ws/install/setup.bash
@@ -329,7 +391,7 @@ ros2 run inspection_mission patrulla_nav2
 
 ---
 
-## 📊 7. Resultados Experimentales y Criterio de Escalabilidad
+## 📊 8. Resultados Experimentales y Criterio de Escalabilidad
 
 | Estación | Pose Objetivo `(x, y, yaw)` | Marcador | Cobertura ROI | Votación | Diagnóstico Final | Estado |
 | :---: | :---: | :---: | :---: | :---: | :---: | :---: |

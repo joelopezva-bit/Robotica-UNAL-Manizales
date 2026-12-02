@@ -13,7 +13,7 @@ class VisionInspector(Node):
         self.subscription = self.create_subscription(
             Image, '/camera/image_raw', self.image_callback, 10)
         self.bridge = CvBridge()
-        self.get_logger().info("Nodo de vision iniciado. Esperando imagenes...")
+        self.get_logger().info("Nodo de vision iniciado. Esperando imagenes (Rojo/Azul)...")
 
     def image_callback(self, msg):
         try:
@@ -23,28 +23,39 @@ class VisionInspector(Node):
             # 3. Conversion al espacio HSV para reducir impacto de iluminacion
             hsv = cv2.cvtColor(cv_image, cv2.COLOR_BGR2HSV)
 
-            # 4. Espectro matematico del color ROJO (2 rangos en OpenCV)
+            # 4. Espectro matematico de los colores ROJO (2 rangos) y AZUL (1 rango)
             lower_red1 = np.array([0, 100, 100])
             upper_red1 = np.array([10, 255, 255])
             lower_red2 = np.array([160, 100, 100])
             upper_red2 = np.array([179, 255, 255])
 
-            # 5. Aplicacion de las mascaras de filtrado
-            mask1 = cv2.inRange(hsv, lower_red1, upper_red1)
-            mask2 = cv2.inRange(hsv, lower_red2, upper_red2)
-            mask = mask1 + mask2
+            lower_blue = np.array([100, 100, 100])
+            upper_blue = np.array([130, 255, 255])
 
-            # 6. Conteo de pixeles activos y toma de decision
-            red_pixels = cv2.countNonZero(mask)
-            if red_pixels > 5000:  # Umbral de activacion empirico
+            # 5. Aplicacion de las mascaras de filtrado cromatico
+            mask_red1 = cv2.inRange(hsv, lower_red1, upper_red1)
+            mask_red2 = cv2.inRange(hsv, lower_red2, upper_red2)
+            mask_red = cv2.bitwise_or(mask_red1, mask_red2)
+
+            mask_blue = cv2.inRange(hsv, lower_blue, upper_blue)
+            mask_total = cv2.bitwise_or(mask_red, mask_blue)
+
+            # 6. Conteo de pixeles activos y toma de decision (Umbral: 5000 px)
+            red_pixels = cv2.countNonZero(mask_red)
+            blue_pixels = cv2.countNonZero(mask_blue)
+
+            if red_pixels > 5000 and red_pixels >= blue_pixels:
                 self.get_logger().info(
-                    f"Panel ROJO detectado! (Pixeles: {red_pixels}) "
-                    "- ESTADO: ALERTA"
+                    f"Panel ROJO detectado! (Pixeles: {red_pixels}) - ESTADO: ALERTA"
+                )
+            elif blue_pixels > 5000:
+                self.get_logger().info(
+                    f"Panel AZUL detectado! (Pixeles: {blue_pixels}) - ESTADO: NORMAL"
                 )
 
             # 7. Visualizacion en ventanas de depuracion de OpenCV
             cv2.imshow("Vista Original", cv_image)
-            cv2.imshow("Mascara HSV", mask)
+            cv2.imshow("Mascara HSV", mask_total)
             cv2.waitKey(1)
 
         except Exception as e:
