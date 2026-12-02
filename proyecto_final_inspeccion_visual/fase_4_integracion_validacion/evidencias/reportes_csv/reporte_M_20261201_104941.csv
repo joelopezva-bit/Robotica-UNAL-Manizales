@@ -1,0 +1,3 @@
+mission_id,station_id,timestamp,pose_x,pose_y,yaw_deg,nav_duration_s,nav_status,inspection_status,color_label,frame_votes,image_path,error_code
+M_20261201_104941,P1,2026-12-01 10:52:34,-0.55,-0.55,45.0,147.02,REACHED,NORMAL,AZUL (54.6%),5/5,imagenes/M_20261201_104941_P1_vista_original.png,OK
+M_20261201_104941,P2,2026-12-01 10:57:07,-1.55,0.55,50.7,261.90,REACHED,ALERTA,ROJO (100.0%),5/5,imagenes/M_20261201_104941_P2_vista_original.png,OK

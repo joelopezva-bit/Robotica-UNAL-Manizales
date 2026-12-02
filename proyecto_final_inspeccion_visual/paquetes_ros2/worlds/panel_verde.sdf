@@ -1,0 +1,17 @@
+<?xml version="1.0" ?>
+<sdf version="1.9">
+  <model name="panel_verde">
+    <static>true</static>
+    <link name="link">
+      <visual name="visual">
+        <geometry>
+          <box><size>0.02 0.28 0.34</size></box>
+        </geometry>
+        <material>
+          <ambient>0.0 0.85 0.1 1</ambient>
+          <diffuse>0.0 0.85 0.1 1</diffuse>
+        </material>
+      </visual>
+    </link>
+  </model>
+</sdf>

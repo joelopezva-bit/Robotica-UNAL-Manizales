@@ -1,0 +1,2 @@
+demo_id,station,pose,nav_s,diagnostico,deteccion,votos,evidencia
+DEMO_111835,P1,"(-0.55, -0.55, 45°)",224.06,NORMAL,AZUL (52.3%),5/5,/home/joel/robot_inspeccion_ws/resultados/demo_vivo/DEMO_111835_P1_procesada.png
